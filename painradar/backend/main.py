@@ -42,6 +42,13 @@ class ResearchRequest(BaseModel):
     niche: str
 
 
+# Empty shells used when the model did not supply a section. Never fill these
+# with invented figures — the frontend renders them as "not available".
+_EMPTY_SCORES = {"pain_intensity": None, "market_size": None, "competition_gap": None}
+_EMPTY_MARKET_DATA = {"tam_estimate": None, "target_users": None, "maturity": None}
+_EMPTY_COMPETITORS = {"existing_solutions": None, "your_advantage": None, "gap_to_fill": None}
+
+
 def _map_to_new_shape(data: dict) -> dict:
     if not isinstance(data, dict):
         data = {}
@@ -61,43 +68,25 @@ def _map_to_new_shape(data: dict) -> dict:
         build_rec = {"title": "Recommendation", "description": build_rec_val} if isinstance(build_rec_val, str) else build_rec_val
 
         return {
+            "analysis_available": data.get("analysis_available", True),
             "pain_points": pain_points,
             "opportunity": data.get("best_opportunity", ""),
             "build_recommendation": build_rec,
-            "overall_score": data.get("overall_score", 8.0),
-            "scores": data.get("scores", {
-                "pain_intensity": 8.0,
-                "market_size": 8.0,
-                "competition_gap": 8.0
-            }),
-            "market_data": data.get("market_data", {
-                "tam_estimate": "Calculating...",
-                "target_users": "Calculating...",
-                "maturity": "Early stage"
-            }),
-            "competitors": data.get("competitors", {
-                "existing_solutions": "Generic global tools not built for India",
-                "your_advantage": "India-first, vernacular, affordable",
-                "gap_to_fill": "No dominant player in this exact niche yet"
-            })
+            "overall_score": data.get("overall_score"),
+            "scores": data.get("scores", _EMPTY_SCORES),
+            "market_data": data.get("market_data", _EMPTY_MARKET_DATA),
+            "competitors": data.get("competitors", _EMPTY_COMPETITORS),
         }
-    
+
     return {
+        "analysis_available": data.get("analysis_available", True),
         "pain_points": data.get("pain_points", []),
         "opportunity": data.get("opportunity", ""),
         "build_recommendation": data.get("build_recommendation", {"title": "", "description": ""}),
-        "overall_score": data.get("overall_score", 0.0),
-        "scores": data.get("scores", {"pain_intensity": 0.0, "market_size": 0.0, "competition_gap": 0.0}),
-        "market_data": data.get("market_data", {
-            "tam_estimate": "Calculating...",
-            "target_users": "Calculating...",
-            "maturity": "Early stage"
-        }),
-        "competitors": data.get("competitors", {
-            "existing_solutions": "Generic global tools not built for India",
-            "your_advantage": "India-first, vernacular, affordable",
-            "gap_to_fill": "No dominant player in this exact niche yet"
-        })
+        "overall_score": data.get("overall_score"),
+        "scores": data.get("scores", _EMPTY_SCORES),
+        "market_data": data.get("market_data", _EMPTY_MARKET_DATA),
+        "competitors": data.get("competitors", _EMPTY_COMPETITORS),
     }
 
 
@@ -135,8 +124,9 @@ def research(request: ResearchRequest):
     niche_data = build_niche_payload(niche)
     if not niche_data:
         return _error_response(
-            "Invalid niche or no data available. Try another keyword.",
-            "invalid_niche",
+            "No live data found for this niche across any source. "
+            "Try a broader or differently worded keyword.",
+            "no_live_data",
             start_time,
             status_code=404,
         )
@@ -203,14 +193,14 @@ def _extract_sources(niche_data: dict):
         posts = niche_data.get("reddit", []) or []
 
     if not posts:
-        return ["mock"]
+        return []
 
     source_apis = {
         post.get("source_api")
         for post in posts
         if isinstance(post, dict) and post.get("source_api")
     }
-    return sorted(source_apis) if source_apis else ["mock"]
+    return sorted(source_apis)
 
 
 def _response_time_ms(start_time: float) -> int:

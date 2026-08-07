@@ -92,7 +92,7 @@ function LoadingView() {
         <span className="relative inline-flex h-10 w-10 rounded-full bg-[#D85A30]" />
       </div>
       <p className="text-gray-500 text-sm font-medium">
-        Scanning Reddit and analysing pain points…
+        Scanning live sources and analysing pain points…
       </p>
       <div className="flex flex-col gap-4 w-full max-w-xl">
         <Skeleton />
@@ -104,20 +104,38 @@ function LoadingView() {
 }
 
 /** Error state */
-function ErrorView({ onRetry }) {
+function ErrorView({ onRetry, errorMessage, onSelectNiche }) {
   return (
-    <div className="flex flex-col items-center justify-center py-32 px-4">
-      <div className="bg-white border border-red-100 rounded-2xl p-10 max-w-md w-full text-center shadow-sm">
-        <div className="text-4xl mb-4">⚠️</div>
-        <h2 className="text-lg font-semibold text-gray-800 mb-2">Something went wrong</h2>
-        <p className="text-sm text-gray-500 mb-6">
-          Could not reach the server. Make sure the backend is running.
+    <div className="flex flex-col items-center justify-center py-20 px-4">
+      <div className="bg-white border border-red-100 rounded-2xl p-8 max-w-lg w-full text-center shadow-sm">
+        <div className="text-4xl mb-3">🔍</div>
+        <h2 className="text-xl font-bold text-gray-800 mb-2">No live data found</h2>
+        <p className="text-sm text-gray-600 mb-5 leading-relaxed">
+          {errorMessage || "No live sources returned results for this niche. Try a broader or differently worded keyword."}
         </p>
+
+        <div className="bg-orange-50 border border-orange-200 rounded-xl p-4 mb-6 text-left">
+          <p className="text-xs font-semibold text-orange-900 mb-2 uppercase tracking-wide">
+            Try a broader keyword:
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {POPULAR_CHIPS.map((niche) => (
+              <button
+                key={niche}
+                onClick={() => onSelectNiche(niche)}
+                className="bg-white border border-orange-300 text-[#D85A30] text-xs font-semibold px-3 py-1.5 rounded-lg hover:bg-orange-100 transition-colors shadow-2xs"
+              >
+                {niche} →
+              </button>
+            ))}
+          </div>
+        </div>
+
         <button
           onClick={onRetry}
-          className="bg-[#D85A30] text-white text-sm font-semibold px-6 py-3 rounded-xl hover:bg-[#c24f28] transition-colors"
+          className="bg-[#D85A30] text-white text-sm font-semibold px-6 py-2.5 rounded-xl hover:bg-[#c24f28] transition-colors"
         >
-          Try again
+          Back to Search
         </button>
       </div>
     </div>
@@ -136,9 +154,11 @@ function PainPointCard({ point }) {
             <p className="text-xs text-gray-500 mt-1 leading-relaxed">{point.description}</p>
           )}
         </div>
-        <span className="flex-shrink-0 bg-[#D85A30] text-white text-xs font-bold px-2.5 py-1 rounded-full">
-          {point.score}
-        </span>
+        {point.score != null && (
+          <span className="flex-shrink-0 bg-[#D85A30] text-white text-xs font-bold px-2.5 py-1 rounded-full">
+            {point.score}
+          </span>
+        )}
       </div>
     </div>
   );
@@ -151,6 +171,7 @@ export default function ResearchTool() {
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('idle'); // idle | loading | results | error
   const [data, setData] = useState(null);
+  const [errorMessage, setErrorMessage] = useState('');
   const [isHealthCheckFailed, setIsHealthCheckFailed] = useState(false);
   const [showLimitModal, setShowLimitModal] = useState(false);
   const searchInputRef = useRef(null);
@@ -179,6 +200,7 @@ export default function ResearchTool() {
 
     setStatus('loading');
     setData(null);
+    setErrorMessage('');
     try {
       const responseData = await analyseNiche(term);
       setData(responseData);
@@ -187,7 +209,9 @@ export default function ResearchTool() {
       const history = JSON.parse(localStorage.getItem('nichemind_history') || '[]');
       history.unshift({ niche: term, timestamp: Date.now(), overall_score: responseData.overall_score });
       localStorage.setItem('nichemind_history', JSON.stringify(history.slice(0, 20)));
-    } catch {
+    } catch (err) {
+      const serverMsg = err?.response?.data?.message;
+      setErrorMessage(serverMsg || (err.message ? `Error: ${err.message}` : ''));
       setStatus('error');
     }
   };
@@ -195,6 +219,12 @@ export default function ResearchTool() {
   const handleRetry = () => {
     setStatus('idle');
     setData(null);
+    setErrorMessage('');
+  };
+
+  const handleSelectNiche = (selected) => {
+    setQuery(selected);
+    runSearch(selected);
   };
 
   const HealthBanner = () => {
@@ -304,13 +334,24 @@ export default function ResearchTool() {
         <LimitModalOverlay />
         <HealthBanner />
         <Navbar />
-        <ErrorView onRetry={handleRetry} />
+        <ErrorView
+          onRetry={handleRetry}
+          errorMessage={errorMessage}
+          onSelectNiche={handleSelectNiche}
+        />
       </div>
     );
   }
 
   /* ── RESULTS ── */
-  const { pain_points = [], opportunity, build_recommendation, overall_score, scores = {} } = data;
+  const {
+    pain_points = [],
+    opportunity,
+    build_recommendation,
+    overall_score,
+    scores = {},
+    analysis_available = true,
+  } = data;
 
   return (
     <div className="min-h-screen bg-gray-50 font-sans">
@@ -328,6 +369,19 @@ export default function ResearchTool() {
             <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-sm">
               <SearchBar value={query} onChange={setQuery} onSubmit={() => runSearch()} inputRef={searchInputRef} />
             </div>
+
+            {/* AI unavailable notice — evidence is real, scoring is not computed */}
+            {!analysis_available && (
+              <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-4">
+                <p className="text-sm text-yellow-900 font-semibold mb-1">
+                  Showing raw scraped evidence only
+                </p>
+                <p className="text-xs text-yellow-800 leading-relaxed">
+                  AI analysis is unavailable right now, so market sizing and scores are not shown.
+                  The pain points below are live results from the sources, unranked.
+                </p>
+              </div>
+            )}
 
             {/* Pain points */}
             <div>
@@ -358,7 +412,7 @@ export default function ResearchTool() {
           <div className="w-full lg:w-[40%] flex flex-col gap-5 lg:sticky lg:top-24">
 
             {/* Build recommendation card */}
-            {build_recommendation && (
+            {build_recommendation?.title && (
               <div
                 className="rounded-2xl border border-orange-200 p-6"
                 style={{ backgroundColor: BRAND_LIGHT }}
@@ -384,30 +438,32 @@ export default function ResearchTool() {
               </div>
             )}
 
-            {/* Niche score card */}
-            <div className="bg-white border border-gray-200 rounded-2xl p-6 shadow-sm">
-              <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 mb-4">
-                Opportunity Score
-              </p>
-              <div className="flex items-end gap-2 mb-6">
-                <span className="text-5xl font-bold" style={{ color: BRAND }}>
-                  {overall_score}
-                </span>
-                <span className="text-gray-400 text-sm mb-2">out of 10</span>
-              </div>
+            {/* Niche score card — only when the model actually scored it */}
+            {overall_score != null && (
+              <div className="bg-white border border-gray-200 rounded-2xl p-6 shadow-sm">
+                <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 mb-4">
+                  Opportunity Score
+                </p>
+                <div className="flex items-end gap-2 mb-6">
+                  <span className="text-5xl font-bold" style={{ color: BRAND }}>
+                    {overall_score}
+                  </span>
+                  <span className="text-gray-400 text-sm mb-2">out of 10</span>
+                </div>
 
-              <div>
-                {scores.pain_intensity !== undefined && (
-                  <ScoreBar label="Pain intensity" value={scores.pain_intensity} />
-                )}
-                {scores.market_size !== undefined && (
-                  <ScoreBar label="Market size" value={scores.market_size} />
-                )}
-                {scores.competition_gap !== undefined && (
-                  <ScoreBar label="Competition gap" value={scores.competition_gap} />
-                )}
+                <div>
+                  {scores.pain_intensity != null && (
+                    <ScoreBar label="Pain intensity" value={scores.pain_intensity} />
+                  )}
+                  {scores.market_size != null && (
+                    <ScoreBar label="Market size" value={scores.market_size} />
+                  )}
+                  {scores.competition_gap != null && (
+                    <ScoreBar label="Competition gap" value={scores.competition_gap} />
+                  )}
+                </div>
               </div>
-            </div>
+            )}
 
           </div>
         </div>
