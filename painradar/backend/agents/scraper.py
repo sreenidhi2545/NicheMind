@@ -5,6 +5,7 @@ import os
 import re
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import requests
 from dotenv import load_dotenv
@@ -14,7 +15,8 @@ try:
 except ImportError:
 	FirecrawlApp = None
 
-load_dotenv()
+# Resolve the env file relative to this package, not the working directory.
+load_dotenv(dotenv_path=Path(__file__).resolve().parents[1] / ".env")
 logger = logging.getLogger("nichemind")
 
 REDDIT_TOKEN_URL = "https://www.reddit.com/api/v1/access_token"

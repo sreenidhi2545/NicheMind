@@ -2,10 +2,13 @@ import json
 import logging
 import os
 import re
+from pathlib import Path
+
 from dotenv import load_dotenv
 from groq import Groq
 
-load_dotenv()
+# Resolve the env file relative to this package, not the working directory.
+load_dotenv(dotenv_path=Path(__file__).resolve().parents[1] / ".env")
 
 logger = logging.getLogger("nichemind")
 

@@ -164,12 +164,15 @@ def research(request: ResearchRequest):
             status_code=503,
         )
 
-    response_time_ms = _response_time_ms(start_time)
     quality = check_response_quality(analysis) if isinstance(analysis, dict) else None
-    quality_score = quality.get("score", 0) if isinstance(quality, dict) else 0
-
-    if quality_score < 60:
-        logger.warning("Low quality response for niche: %s - score: %s", niche, quality_score)
+    if isinstance(quality, dict) and not quality.get("skipped"):
+        if quality.get("score", 0) < 60:
+            logger.warning(
+                "Low quality response for niche='%s' score=%s issues=%s",
+                niche,
+                quality.get("score"),
+                quality.get("issues"),
+            )
 
     save_result(niche_data.get("niche", cache_key), analysis, sources)
 
